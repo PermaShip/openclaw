@@ -99,6 +99,9 @@ export class GatewayBrowserClient {
   private connectNonce: string | null = null;
   private connectSent = false;
   private connectTimer: number | null = null;
+  // Timestamp from the server's connect.challenge event; used as signedAtMs to
+  // avoid clock-skew rejections when the client machine's clock drifts >2 min.
+  private connectChallengeTs: number | null = null;
   private backoffMs = 800;
   private pendingConnectError: GatewayErrorInfo | undefined;
 
@@ -207,7 +210,8 @@ export class GatewayBrowserClient {
       | undefined;
 
     if (isSecureContext && deviceIdentity) {
-      const signedAtMs = Date.now();
+      // Prefer the server's challenge timestamp to avoid clock-skew rejections.
+      const signedAtMs = this.connectChallengeTs ?? Date.now();
       const nonce = this.connectNonce ?? "";
       const payload = buildDeviceAuthPayload({
         deviceId: deviceIdentity.deviceId,
@@ -289,8 +293,12 @@ export class GatewayBrowserClient {
     if (frame.type === "event") {
       const evt = parsed as GatewayEventFrame;
       if (evt.event === "connect.challenge") {
-        const payload = evt.payload as { nonce?: unknown } | undefined;
+        const payload = evt.payload as { nonce?: unknown; ts?: unknown } | undefined;
         const nonce = payload && typeof payload.nonce === "string" ? payload.nonce : null;
+        // Store the server timestamp to use as signedAtMs; avoids rejections
+        // when the client clock differs from the server clock by >2 minutes.
+        const ts = payload && typeof payload.ts === "number" && payload.ts > 0 ? payload.ts : null;
+        this.connectChallengeTs = ts;
         if (nonce) {
           this.connectNonce = nonce;
           void this.sendConnect();
@@ -349,6 +357,7 @@ export class GatewayBrowserClient {
 
   private queueConnect() {
     this.connectNonce = null;
+    this.connectChallengeTs = null;
     this.connectSent = false;
     if (this.connectTimer !== null) {
       window.clearTimeout(this.connectTimer);
