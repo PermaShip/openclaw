@@ -48,6 +48,19 @@ const BRAVE_FRESHNESS_RANGE = /^(\d{4}-\d{2}-\d{2})to(\d{4}-\d{2}-\d{2})$/;
 const BRAVE_SEARCH_LANG_CODE = /^[a-z]{2}$/i;
 const BRAVE_UI_LANG_LOCALE = /^([a-z]{2})-([a-z]{2})$/i;
 
+// Brave only accepts script-subtag Chinese codes (not bare "zh" or locale "zh-CN").
+// Map common Chinese locale/language codes to Brave-valid script subtags.
+const BRAVE_CHINESE_SEARCH_LANG_MAP: Record<string, string> = {
+  zh: "zh-hans",
+  "zh-cn": "zh-hans",
+  "zh-sg": "zh-hans",
+  "zh-tw": "zh-hant",
+  "zh-hk": "zh-hant",
+  "zh-mo": "zh-hant",
+  "zh-hans": "zh-hans",
+  "zh-hant": "zh-hant",
+};
+
 const WebSearchSchema = Type.Object({
   query: Type.String({ description: "Search query string." }),
   count: Type.Optional(
@@ -66,7 +79,7 @@ const WebSearchSchema = Type.Object({
   search_lang: Type.Optional(
     Type.String({
       description:
-        "Short ISO language code for search results (e.g., 'de', 'en', 'fr', 'tr'). Must be a 2-letter code, NOT a locale.",
+        "Short ISO language code for search results (e.g., 'de', 'en', 'fr', 'tr'). Must be a 2-letter code, NOT a locale. Exception: Chinese variants (e.g., 'zh', 'zh-CN', 'zh-TW') are automatically normalized to Brave-accepted script subtags ('zh-hans'/'zh-hant').",
     }),
   ),
   ui_lang: Type.Optional(
@@ -741,10 +754,19 @@ function normalizeBraveSearchLang(value: string | undefined): string | undefined
     return undefined;
   }
   const trimmed = value.trim();
-  if (!trimmed || !BRAVE_SEARCH_LANG_CODE.test(trimmed)) {
+  if (!trimmed) {
     return undefined;
   }
-  return trimmed.toLowerCase();
+  const lower = trimmed.toLowerCase();
+  // Normalize Chinese locale variants to Brave-accepted script subtags (zh-hans/zh-hant).
+  const chineseNormalized = BRAVE_CHINESE_SEARCH_LANG_MAP[lower];
+  if (chineseNormalized) {
+    return chineseNormalized;
+  }
+  if (!BRAVE_SEARCH_LANG_CODE.test(trimmed)) {
+    return undefined;
+  }
+  return lower;
 }
 
 function normalizeBraveUiLang(value: string | undefined): string | undefined {
@@ -1418,7 +1440,7 @@ export function createWebSearchTool(options?: {
         return jsonResult({
           error: "invalid_search_lang",
           message:
-            "search_lang must be a 2-letter ISO language code like 'en' (not a locale like 'en-US').",
+            "search_lang must be a 2-letter ISO language code like 'en' (not a locale like 'en-US'). Chinese variants (zh, zh-CN, zh-TW, etc.) are normalized automatically.",
           docs: "https://docs.openclaw.ai/tools/web",
         });
       }
