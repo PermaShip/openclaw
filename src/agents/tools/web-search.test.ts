@@ -114,6 +114,47 @@ describe("web_search brave language param normalization", () => {
       invalidField: "ui_lang",
     });
   });
+
+  it("normalizes Chinese search_lang variants to Brave script subtags", () => {
+    // Simplified Chinese variants → zh-hans
+    expect(normalizeBraveLanguageParams({ search_lang: "zh" })).toEqual({ search_lang: "zh-hans" });
+    expect(normalizeBraveLanguageParams({ search_lang: "zh-CN" })).toEqual({
+      search_lang: "zh-hans",
+    });
+    expect(normalizeBraveLanguageParams({ search_lang: "zh-SG" })).toEqual({
+      search_lang: "zh-hans",
+    });
+    // Traditional Chinese variants → zh-hant
+    expect(normalizeBraveLanguageParams({ search_lang: "zh-TW" })).toEqual({
+      search_lang: "zh-hant",
+    });
+    expect(normalizeBraveLanguageParams({ search_lang: "zh-HK" })).toEqual({
+      search_lang: "zh-hant",
+    });
+    expect(normalizeBraveLanguageParams({ search_lang: "zh-MO" })).toEqual({
+      search_lang: "zh-hant",
+    });
+    // Already-valid Brave script subtags pass through unchanged
+    expect(normalizeBraveLanguageParams({ search_lang: "zh-hans" })).toEqual({
+      search_lang: "zh-hans",
+    });
+    expect(normalizeBraveLanguageParams({ search_lang: "zh-hant" })).toEqual({
+      search_lang: "zh-hant",
+    });
+    // Case-insensitive normalization
+    expect(normalizeBraveLanguageParams({ search_lang: "ZH" })).toEqual({ search_lang: "zh-hans" });
+    expect(normalizeBraveLanguageParams({ search_lang: "ZH-TW" })).toEqual({
+      search_lang: "zh-hant",
+    });
+  });
+
+  it("auto-corrects swapped Chinese params when ui_lang is a locale", () => {
+    // search_lang="zh-CN" (locale) + ui_lang="en" (2-letter) → swap to search_lang="en", ui_lang="zh-CN"
+    expect(normalizeBraveLanguageParams({ search_lang: "zh-CN", ui_lang: "en" })).toEqual({
+      search_lang: "en",
+      ui_lang: "zh-CN",
+    });
+  });
 });
 
 describe("web_search freshness normalization", () => {
